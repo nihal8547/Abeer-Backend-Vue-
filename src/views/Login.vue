@@ -67,6 +67,11 @@
             <a href="#" class="forgot-password" @click.prevent="handleForgotPassword">Forgot Password?</a>
           </div>
 
+          <div v-if="rememberMe && formData.email" class="credentials-restored">
+            <span class="restore-icon">✓</span>
+            <span>Credentials restored from previous session</span>
+          </div>
+
           <button type="submit" class="login-btn" :disabled="loading">
             <span v-if="loading" class="loading-spinner-small"></span>
             <span v-if="loading">Signing in...</span>
@@ -96,10 +101,11 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth'
 import { auth } from '../firebase/config'
+import { authService } from '../firebase/auth'
 import { Eye, EyeOff, AlertCircle, Shield } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -114,6 +120,16 @@ const error = ref('')
 const showPassword = ref(false)
 const rememberMe = ref(false)
 
+// Load saved credentials on component mount
+onMounted(() => {
+  const savedCredentials = authService.getSavedCredentials()
+  if (savedCredentials) {
+    formData.email = savedCredentials.email
+    rememberMe.value = savedCredentials.rememberMe
+    console.log('Restored saved credentials:', { email: savedCredentials.email, rememberMe: savedCredentials.rememberMe })
+  }
+})
+
 const togglePassword = () => {
   showPassword.value = !showPassword.value
 }
@@ -123,43 +139,34 @@ const handleLogin = async () => {
     loading.value = true
     error.value = ''
 
-    const userCredential = await signInWithEmailAndPassword(auth, formData.email, formData.password)
+    // Use the enhanced auth service
+    const result = await authService.signIn(formData.email, formData.password, rememberMe.value)
     
-    if (userCredential.user) {
-      // Store user session
-      if (rememberMe.value) {
-        localStorage.setItem('clinic_user', JSON.stringify({
-          email: userCredential.user.email,
-          uid: userCredential.user.uid
-        }))
-      } else {
-        sessionStorage.setItem('clinic_user', JSON.stringify({
-          email: userCredential.user.email,
-          uid: userCredential.user.uid
-        }))
-      }
-
+    if (result.success) {
       // Redirect to dashboard
       router.push('/')
+    } else {
+      // Handle specific error cases
+      switch (result.error) {
+        case 'auth/user-not-found':
+          error.value = 'No account found with this email address.'
+          break
+        case 'auth/wrong-password':
+          error.value = 'Incorrect password. Please try again.'
+          break
+        case 'auth/invalid-email':
+          error.value = 'Please enter a valid email address.'
+          break
+        case 'auth/too-many-requests':
+          error.value = 'Too many failed attempts. Please try again later.'
+          break
+        default:
+          error.value = 'Login failed. Please check your credentials and try again.'
+      }
     }
   } catch (err) {
     console.error('Login error:', err)
-    switch (err.code) {
-      case 'auth/user-not-found':
-        error.value = 'No account found with this email address.'
-        break
-      case 'auth/wrong-password':
-        error.value = 'Incorrect password. Please try again.'
-        break
-      case 'auth/invalid-email':
-        error.value = 'Please enter a valid email address.'
-        break
-      case 'auth/too-many-requests':
-        error.value = 'Too many failed attempts. Please try again later.'
-        break
-      default:
-        error.value = 'Login failed. Please check your credentials and try again.'
-    }
+    error.value = 'An unexpected error occurred. Please try again.'
   } finally {
     loading.value = false
   }
@@ -175,8 +182,12 @@ const handleForgotPassword = async () => {
     loading.value = true
     error.value = ''
 
-    await sendPasswordResetEmail(auth, formData.email)
-    error.value = 'Password reset email sent! Check your inbox.'
+    const result = await authService.resetPassword(formData.email)
+    if (result.success) {
+      error.value = 'Password reset email sent! Check your inbox.'
+    } else {
+      error.value = 'Failed to send password reset email. Please try again.'
+    }
   } catch (err) {
     console.error('Password reset error:', err)
     error.value = 'Failed to send password reset email. Please try again.'
@@ -392,6 +403,32 @@ const handleSignUp = () => {
 
 .forgot-password:hover {
   color: #5a67d8;
+}
+
+.credentials-restored {
+  background: #f0f9ff;
+  border: 1px solid #0ea5e9;
+  color: #0c4a6e;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.restore-icon {
+  background: #0ea5e9;
+  color: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: bold;
 }
 
 .login-btn {

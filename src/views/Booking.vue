@@ -1,11 +1,25 @@
 <template>
   <div class="booking-page">
     <div class="page-header">
-      <h1>Appointment Management</h1>
+      <div class="header-title">
+        <h1>Appointment Management</h1>
+        <div class="connection-status" :class="{ 'connected': !loading && !error, 'disconnected': error }">
+          <div class="status-dot"></div>
+          <span>{{ error ? 'Disconnected' : 'Live Updates' }}</span>
+        </div>
+      </div>
       <div class="header-actions">
         <button @click="refreshAppointments" class="btn-secondary">
           <RefreshCw size="20" />
           Refresh
+        </button>
+        <button @click="markAllAsRead" class="btn-primary">
+          <CheckCircle size="20" />
+          Mark All as Read
+        </button>
+        <button @click="exportToExcel" class="btn-success">
+          <Download size="20" />
+          Export to Excel
         </button>
         <button @click="clearAllAppointments" class="btn-danger">
           <Trash2 size="20" />
@@ -25,15 +39,6 @@
         </div>
       </div>
       
-      <div class="stat-card">
-        <div class="stat-icon">
-          <Clock size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>Pending</h3>
-          <p class="stat-number">{{ pendingAppointments }}</p>
-        </div>
-      </div>
       
       <div class="stat-card">
         <div class="stat-icon">
@@ -42,6 +47,36 @@
         <div class="stat-content">
           <h3>Completed</h3>
           <p class="stat-number">{{ completedAppointments }}</p>
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-icon">
+          <MailOpen size="24" />
+        </div>
+        <div class="stat-content">
+          <h3>Unread</h3>
+          <p class="stat-number">{{ unreadAppointments }}</p>
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-icon">
+          <Building size="24" />
+        </div>
+        <div class="stat-content">
+          <h3>Al Waab St</h3>
+          <p class="stat-number">{{ alWaabAppointments }}</p>
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-icon">
+          <Building size="24" />
+        </div>
+        <div class="stat-content">
+          <h3>Umm Al Dawn St</h3>
+          <p class="stat-number">{{ ummAlDawnAppointments }}</p>
         </div>
       </div>
     </div>
@@ -94,8 +129,8 @@
                   <th>Treatment</th>
                   <th>Date</th>
                   <th>Clinic</th>
-              <th>Status</th>
-              <th>Actions</th>
+                  <th>Remark</th>
+                  <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -120,17 +155,32 @@
                   <td class="clinic-cell">
                     <span class="clinic-text">{{ appointment.clinic }}</span>
               </td>
-                  <td class="status-cell">
-                    <span class="status-badge" :class="appointment.status">{{ appointment.status }}</span>
+                  <td class="remark-cell">
+                    <div class="remark-content">
+                      <span v-if="appointment.remark" class="remark-text" :title="appointment.remark">
+                        {{ appointment.remark.length > 50 ? appointment.remark.substring(0, 50) + '...' : appointment.remark }}
+                      </span>
+                      <span v-else class="no-remark">No remark</span>
+                    </div>
               </td>
                   <td class="actions-cell">
                     <div class="action-buttons">
                       <button @click="viewAppointment(appointment)" class="btn-view" title="View Details">
                         <Eye size="14" />
                   </button>
-                      <button @click="markAppointment(appointment)" v-if="appointment.status !== 'Completed'" class="btn-complete" title="Mark Complete">
+                      <button 
+                        @click="markAppointmentAsRead(appointment.id)" 
+                        v-if="!appointment.read"
+                        class="btn-read" 
+                        title="Mark as Read"
+                      >
                         <CheckCircle size="14" />
+                        <span class="btn-text">Mark as Read</span>
                   </button>
+                      <span v-if="appointment.read" class="read-indicator" title="Already Read">
+                        <CheckCircle size="14" />
+                        <span class="read-text">Read</span>
+                  </span>
                       <button @click="deleteAppointment(appointment.id)" class="btn-delete" title="Delete">
                         <Trash2 size="14" />
                   </button>
@@ -208,7 +258,9 @@
             </div>
             <div class="appointment-detail-meta">
               <span class="appointment-detail-date">{{ formatDate(selectedAppointment.appointmentDate) }}</span>
-              <span class="appointment-detail-status" :class="selectedAppointment.status">{{ selectedAppointment.status }}</span>
+              <span class="read-status-badge" :class="selectedAppointment.read ? 'read' : 'unread'">
+                {{ selectedAppointment.read ? 'Read' : 'Unread' }}
+              </span>
             </div>
           </div>
           
@@ -219,15 +271,54 @@
             <div class="detail-item">
               <strong>Clinic:</strong> {{ selectedAppointment.clinic }}
             </div>
-            <div class="detail-item" v-if="selectedAppointment.remark">
-              <strong>Remark:</strong> {{ selectedAppointment.remark }}
+            <div class="detail-item remark-section">
+              <strong>Remark:</strong>
+              <div class="remark-display">
+                <textarea 
+                  v-if="editingRemark"
+                  v-model="editingRemarkText"
+                  class="remark-edit"
+                  placeholder="Enter remark..."
+                  rows="3"
+                ></textarea>
+                <div v-else class="remark-content">
+                  <span v-if="selectedAppointment.remark" class="remark-text">
+                    {{ selectedAppointment.remark }}
+                  </span>
+                  <span v-else class="no-remark">No remark added</span>
+                </div>
+                <div class="remark-actions">
+                  <button 
+                    v-if="!editingRemark" 
+                    @click="startEditingRemark" 
+                    class="btn-edit-remark"
+                    title="Edit Remark"
+                  >
+                    <Edit size="14" />
+                  </button>
+                  <div v-else class="edit-actions">
+                    <button @click="saveRemark" class="btn-save" :disabled="savingRemark">
+                      <CheckCircle size="14" />
+                      {{ savingRemark ? 'Saving...' : 'Save' }}
+                    </button>
+                    <button @click="cancelEditingRemark" class="btn-cancel">
+                      <X size="14" />
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           
           <div class="appointment-detail-actions">
-            <button @click="markAppointment(selectedAppointment)" v-if="selectedAppointment.status !== 'Completed'" class="btn-complete">
+            <button 
+              @click="markAppointmentAsRead(selectedAppointment.id)" 
+              v-if="!selectedAppointment.read"
+              class="btn-read-modal"
+            >
               <CheckCircle size="16" />
-              Mark as Complete
+              Mark as Read
             </button>
             <button @click="deleteAppointment(selectedAppointment.id)" class="btn-delete">
               <Trash2 size="16" />
@@ -237,33 +328,78 @@
         </div>
       </div>
     </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal-overlay" @click="closeDeleteModal">
+      <div class="modal-content delete-modal" @click.stop>
+        <div class="modal-header">
+          <h2>
+            <Trash2 size="20" />
+            Confirm Delete
+          </h2>
+          <button @click="closeDeleteModal" class="close-btn">
+            <X size="20" />
+          </button>
+        </div>
+        
+        <div class="delete-content">
+          <div class="delete-icon">
+            <Trash2 size="48" />
+          </div>
+          <h3>Are you sure you want to delete this appointment?</h3>
+          <p>This action cannot be undone. The appointment will be permanently removed.</p>
+        </div>
+        
+        <div class="modal-actions">
+          <button @click="closeDeleteModal" class="btn-secondary">
+            Cancel
+          </button>
+          <button @click="confirmDeleteAppointment" class="btn-delete">
+            <Trash2 size="16" />
+            Delete Appointment
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { 
   Calendar, 
-  Clock, 
   CheckCircle, 
   RefreshCw, 
   Eye, 
   Trash2, 
   X,
-  Search
+  Search,
+  Building,
+  Edit,
+  MailOpen,
+  Download
 } from 'lucide-vue-next'
 import { db } from '../firebase/config'
-import { collection, getDocs, doc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore'
+import { collection, getDocs, doc, updateDoc, deleteDoc, writeBatch, onSnapshot, query, orderBy } from 'firebase/firestore'
+import * as XLSX from 'xlsx'
 
 const statusFilter = ref('all')
 const selectedAppointment = ref(null)
+const showDeleteModal = ref(false)
+const appointmentToDelete = ref(null)
 const searchQuery = ref('')
 const loading = ref(false)
 const error = ref(null)
 
+// Remark editing
+const editingRemark = ref(false)
+const editingRemarkText = ref('')
+const savingRemark = ref(false)
+
 const appointments = ref([])
 const allAppointments = ref([])
 const filteredAppointments = ref([])
+const unsubscribe = ref(null)
 
 // Pagination
 const currentPage = ref(1)
@@ -271,66 +407,103 @@ const itemsPerPage = ref(20)
 const totalPages = ref(1)
 const paginatedAppointments = ref([])
 
-// Load appointments from Firebase
-const loadAppointments = async () => {
+// Setup real-time listener for appointments
+const setupRealtimeListener = () => {
   try {
     loading.value = true
     error.value = null
     
-    // Get appointments from Firebase
-    const querySnapshot = await getDocs(collection(db, "appointments"))
-    const data = []
+    // Create a query to get all appointments ordered by appointmentDate
+    const q = query(
+      collection(db, "appointments"),
+      orderBy("appointmentDate", "desc")
+    )
     
-    querySnapshot.forEach((docSnapshot) => {
-      const appointment = docSnapshot.data()
-      const appointmentId = docSnapshot.id
+    // Set up real-time listener
+    unsubscribe.value = onSnapshot(q, (querySnapshot) => {
+      const data = []
       
-      // Map the data to match the structure
-      data.push({
-        id: appointmentId,
-        name: appointment.name || appointment.patientName || 'Unknown',
-        email: appointment.email || appointment.patientEmail || 'No email',
-        phone: appointment.phone || appointment.patientPhone || 'No phone',
-        treatment: appointment.treatment || appointment.serviceType || 'No treatment',
-        appointmentDate: appointment.appointmentDate || appointment.date || new Date(),
-        clinic: appointment.clinic || 'No clinic',
-        status: appointment.status || 'pending',
-        remark: appointment.remark || appointment.notes || ''
+      querySnapshot.forEach((docSnapshot) => {
+        const appointment = docSnapshot.data()
+        const appointmentId = docSnapshot.id
+        
+        // Map the data to match the structure
+        data.push({
+          id: appointmentId,
+          name: appointment.name || appointment.patientName || 'Unknown',
+          email: appointment.email || appointment.patientEmail || 'No email',
+          phone: appointment.phone || appointment.patientPhone || 'No phone',
+          treatment: appointment.treatment || appointment.serviceType || 'No treatment',
+          appointmentDate: appointment.appointmentDate || appointment.date || new Date(),
+          clinic: appointment.clinic || 'No clinic',
+          status: appointment.status || 'pending',
+          remark: appointment.remark || appointment.notes || '',
+          read: appointment.read || false
+        })
       })
-    })
-    
-    // Sort by date, newest first
-    data.sort((a, b) => {
-      const dateA = a.appointmentDate?.toDate ? a.appointmentDate.toDate() : new Date(a.appointmentDate || 0)
-      const dateB = b.appointmentDate?.toDate ? b.appointmentDate.toDate() : new Date(b.appointmentDate || 0)
-      return dateB - dateA
-    })
-    
-    
-    if (data && data.length > 0) {
+      
+      // Update all data arrays
       allAppointments.value = data
       appointments.value = data
-      filteredAppointments.value = data
+      
+      // Apply current filters
+      applyCurrentFilters()
       updatePagination()
-    } else {
-      // If no data from Firebase, use fallback data
+      
+      loading.value = false
+      error.value = null
+    }, (err) => {
+      console.error('Error in real-time listener:', err)
+      error.value = err.message || 'Failed to load appointments'
+      
+      // Use fallback data on error
       appointments.value = getFallbackAppointments()
       allAppointments.value = appointments.value
       filteredAppointments.value = appointments.value
       updatePagination()
-    }
+      loading.value = false
+    })
   } catch (err) {
-    error.value = err.message || 'Failed to load appointments'
+    console.error('Error setting up real-time listener:', err)
+    error.value = err.message || 'Failed to setup real-time updates'
     
     // Use fallback data on error
     appointments.value = getFallbackAppointments()
     allAppointments.value = appointments.value
     filteredAppointments.value = appointments.value
     updatePagination()
-    error.value = null // Clear error since we have fallback data
-  } finally {
     loading.value = false
   }
+}
+
+// Apply current filters to the data
+const applyCurrentFilters = () => {
+  let filtered = [...allAppointments.value]
+  
+  // Apply search filter
+  if (searchQuery.value.trim()) {
+    const searchTerm = searchQuery.value.toLowerCase()
+    filtered = filtered.filter(appointment => 
+      appointment.name?.toLowerCase().includes(searchTerm) ||
+      appointment.email?.toLowerCase().includes(searchTerm) ||
+      appointment.phone?.toLowerCase().includes(searchTerm) ||
+      appointment.treatment?.toLowerCase().includes(searchTerm) ||
+      appointment.clinic?.toLowerCase().includes(searchTerm) ||
+      appointment.remark?.toLowerCase().includes(searchTerm)
+    )
+  }
+  
+  // Apply status filter
+  if (statusFilter.value !== 'all') {
+    filtered = filtered.filter(appointment => appointment.status === statusFilter.value)
+  }
+  
+  filteredAppointments.value = filtered
+}
+
+// Legacy loadAppointments function for compatibility
+const loadAppointments = async () => {
+  setupRealtimeListener()
 }
 
 // Fallback appointments data
@@ -373,8 +546,10 @@ const getFallbackAppointments = () => {
 }
 
 const totalAppointments = computed(() => allAppointments.value.length)
-const pendingAppointments = computed(() => allAppointments.value.filter(apt => apt.status === 'pending').length)
 const completedAppointments = computed(() => allAppointments.value.filter(apt => apt.status === 'Completed' || apt.status === 'completed').length)
+const unreadAppointments = computed(() => allAppointments.value.filter(apt => !apt.read).length)
+const alWaabAppointments = computed(() => allAppointments.value.filter(apt => apt.clinic === 'Al Waab St').length)
+const ummAlDawnAppointments = computed(() => allAppointments.value.filter(apt => apt.clinic === 'Umm Al Dawn St').length)
 
 // Pagination functions
 const updatePagination = () => {
@@ -414,19 +589,7 @@ const prevPage = () => {
 
 // Search appointments
 const searchAppointments = () => {
-  if (!searchQuery.value.trim()) {
-    filteredAppointments.value = [...allAppointments.value]
-  } else {
-    const searchTerm = searchQuery.value.toLowerCase()
-    filteredAppointments.value = allAppointments.value.filter(appointment => 
-      appointment.name?.toLowerCase().includes(searchTerm) ||
-      appointment.email?.toLowerCase().includes(searchTerm) ||
-      appointment.phone?.toLowerCase().includes(searchTerm) ||
-      appointment.treatment?.toLowerCase().includes(searchTerm) ||
-      appointment.clinic?.toLowerCase().includes(searchTerm)
-    )
-  }
-  applyStatusFilter()
+  applyCurrentFilters()
   updatePagination()
 }
 
@@ -445,13 +608,8 @@ const applyStatusFilter = () => {
 
 // Filter appointments by status
 const filterAppointments = () => {
-  if (!searchQuery.value.trim()) {
-    filteredAppointments.value = [...allAppointments.value]
-  } else {
-    searchAppointments()
-    return
-  }
-  applyStatusFilter()
+  applyCurrentFilters()
+  updatePagination()
 }
 
 const formatDate = (dateString) => {
@@ -467,47 +625,134 @@ const formatDate = (dateString) => {
   })
 }
 
-// Mark appointment as completed
-const markAppointment = async (appointment) => {
+
+// Mark appointment as read
+const markAppointmentAsRead = async (appointmentId) => {
   try {
-    if (!appointment.id.startsWith('fallback-')) {
-      await updateDoc(doc(db, "appointments", appointment.id), {
-        status: 'Completed',
-        lastUpdated: new Date()
-      })
-    } else {
-      appointment.status = 'Completed'
+    // Update Firebase
+    await updateDoc(doc(db, "appointments", appointmentId), {
+      read: true,
+      lastUpdated: new Date()
+    })
+    
+    // Update local state immediately for better UX
+    const appointmentIndex = allAppointments.value.findIndex(apt => apt.id === appointmentId)
+    if (appointmentIndex !== -1) {
+      allAppointments.value[appointmentIndex].read = true
     }
     
-    showNotification('Appointment marked as completed!', 'success')
-    await loadAppointments()
+    // Update filtered appointments if it exists there
+    const filteredIndex = filteredAppointments.value.findIndex(apt => apt.id === appointmentId)
+    if (filteredIndex !== -1) {
+      filteredAppointments.value[filteredIndex].read = true
+    }
+    
+    // Update selected appointment if it's the same one
+    if (selectedAppointment.value && selectedAppointment.value.id === appointmentId) {
+      selectedAppointment.value.read = true
+    }
+    
+    showNotification('Appointment marked as read!', 'success')
   } catch (error) {
-    showNotification('Failed to mark appointment. Please try again.', 'error')
+    console.error('Error marking appointment as read:', error)
+    showNotification('Failed to mark as read. Please try again.', 'error')
+  }
+}
+
+// Mark all appointments as read
+const markAllAsRead = async () => {
+  try {
+    const unreadAppointments = allAppointments.value.filter(apt => !apt.read && !apt.id.startsWith('fallback-'))
+    
+    if (unreadAppointments.length === 0) {
+      showNotification('No unread appointments to mark!', 'info')
+      return
+    }
+    
+    // Update all unread appointments in Firebase
+    const promises = unreadAppointments.map(apt => 
+      updateDoc(doc(db, "appointments", apt.id), {
+        read: true,
+        lastUpdated: new Date()
+      })
+    )
+    
+    await Promise.all(promises)
+    
+    // Update local state for all appointments
+    allAppointments.value.forEach(appointment => {
+      if (!appointment.read && !appointment.id.startsWith('fallback-')) {
+        appointment.read = true
+      }
+    })
+    
+    // Update filtered appointments
+    filteredAppointments.value.forEach(appointment => {
+      if (!appointment.read && !appointment.id.startsWith('fallback-')) {
+        appointment.read = true
+      }
+    })
+    
+    // Update selected appointment if it exists
+    if (selectedAppointment.value && !selectedAppointment.value.read) {
+      selectedAppointment.value.read = true
+    }
+    
+    showNotification(`All ${unreadAppointments.length} appointments marked as read!`, 'success')
+  } catch (error) {
+    console.error('Error marking all as read:', error)
+    showNotification('Failed to mark all as read. Please try again.', 'error')
+  }
+}
+
+// Update appointment remark
+const updateAppointmentRemark = async (appointmentId, newRemark) => {
+  try {
+    await updateDoc(doc(db, "appointments", appointmentId), {
+      remark: newRemark || null,
+      lastUpdated: new Date()
+    })
+    console.log(`Remark for appointment ${appointmentId} updated successfully`)
+  } catch (error) {
+    console.error('Error updating appointment remark:', error)
+    showNotification('Failed to update remark. Please try again.', 'error')
   }
 }
 
 // Delete appointment
 const deleteAppointment = async (id) => {
-  if (confirm('Are you sure you want to delete this appointment?')) {
+  showDeleteModal.value = true
+  appointmentToDelete.value = { id }
+}
+
+const confirmDeleteAppointment = async () => {
+  if (appointmentToDelete.value) {
     try {
-      if (!id.startsWith('fallback-')) {
-        await deleteDoc(doc(db, "appointments", id))
+      if (!appointmentToDelete.value.id.startsWith('fallback-')) {
+        await deleteDoc(doc(db, "appointments", appointmentToDelete.value.id))
         showNotification('Appointment deleted successfully!', 'success')
       } else {
-        allAppointments.value = allAppointments.value.filter(apt => apt.id !== id)
+        allAppointments.value = allAppointments.value.filter(apt => apt.id !== appointmentToDelete.value.id)
         appointments.value = allAppointments.value
         filteredAppointments.value = allAppointments.value
         updatePagination()
         showNotification('Appointment deleted successfully!', 'success')
       }
       
-      if (selectedAppointment.value && selectedAppointment.value.id === id) {
+      if (selectedAppointment.value && selectedAppointment.value.id === appointmentToDelete.value.id) {
         selectedAppointment.value = null
       }
+      
+      closeDeleteModal()
     } catch (error) {
       showNotification('Failed to delete appointment. Please try again.', 'error')
     }
   }
+}
+
+const closeDeleteModal = () => {
+  showDeleteModal.value = false
+  appointmentToDelete.value = null
 }
 
 // Clear all appointments
@@ -532,6 +777,64 @@ const clearAllAppointments = async () => {
   }
 }
 
+// Export appointments to Excel
+const exportToExcel = () => {
+  try {
+    if (filteredAppointments.value.length === 0) {
+      showNotification('No appointments to export!', 'info')
+      return
+    }
+
+    // Format data for Excel
+    const data = filteredAppointments.value.map(appointment => ({
+      'Name': appointment.name || 'N/A',
+      'Email': appointment.email || 'N/A',
+      'Phone': appointment.phone || 'N/A',
+      'Treatment': appointment.treatment || 'N/A',
+      'Appointment Date': formatDate(appointment.appointmentDate),
+      'Appointment Time': formatTime(appointment.appointmentDate),
+      'Clinic': appointment.clinic || 'N/A',
+      'Remark': appointment.remark || '',
+      'Status': appointment.status || 'N/A',
+      'Read Status': appointment.read ? 'Read' : 'Unread',
+      'Created At': appointment.createdAt ? formatDate(appointment.createdAt) : 'N/A'
+    }))
+
+    // Create worksheet
+    const ws = XLSX.utils.json_to_sheet(data)
+
+    // Set column widths
+    const colWidths = [
+      {wch: 20}, // Name
+      {wch: 25}, // Email
+      {wch: 15}, // Phone
+      {wch: 25}, // Treatment
+      {wch: 15}, // Appointment Date
+      {wch: 15}, // Appointment Time
+      {wch: 15}, // Clinic
+      {wch: 30}, // Remark
+      {wch: 12}, // Status
+      {wch: 12}, // Read Status
+      {wch: 15}  // Created At
+    ]
+    ws['!cols'] = colWidths
+
+    // Create workbook and add worksheet
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, "Appointments")
+
+    // Generate Excel file with current date in filename
+    const date = new Date().toISOString().split('T')[0]
+    const time = new Date().toTimeString().split(' ')[0].replace(/:/g, '-')
+    XLSX.writeFile(wb, `appointments_${date}_${time}.xlsx`)
+    
+    showNotification(`Exported ${filteredAppointments.value.length} appointments successfully!`, 'success')
+  } catch (error) {
+    console.error('Error exporting to Excel:', error)
+    showNotification('Failed to export appointments. Please try again.', 'error')
+  }
+}
+
 // Show notification
 const showNotification = (message, type = 'info') => {
   const toast = document.createElement('div')
@@ -548,11 +851,64 @@ const showNotification = (message, type = 'info') => {
 
 const viewAppointment = (appointment) => {
   selectedAppointment.value = appointment
+  editingRemark.value = false
+  editingRemarkText.value = ''
+}
+
+// Remark editing functions
+const startEditingRemark = () => {
+  editingRemark.value = true
+  editingRemarkText.value = selectedAppointment.value.remark || ''
+}
+
+const cancelEditingRemark = () => {
+  editingRemark.value = false
+  editingRemarkText.value = ''
+}
+
+const saveRemark = async () => {
+  if (!selectedAppointment.value) return
+  
+  try {
+    savingRemark.value = true
+    
+    if (!selectedAppointment.value.id.startsWith('fallback-')) {
+      await updateAppointmentRemark(selectedAppointment.value.id, editingRemarkText.value)
+    } else {
+      selectedAppointment.value.remark = editingRemarkText.value
+    }
+    
+    // Update the appointment in the local array
+    const appointmentIndex = allAppointments.value.findIndex(apt => apt.id === selectedAppointment.value.id)
+    if (appointmentIndex !== -1) {
+      allAppointments.value[appointmentIndex].remark = editingRemarkText.value
+    }
+    
+    editingRemark.value = false
+    editingRemarkText.value = ''
+    showNotification('Remark updated successfully!', 'success')
+  } catch (error) {
+    console.error('Error saving remark:', error)
+    showNotification('Failed to save remark. Please try again.', 'error')
+  } finally {
+    savingRemark.value = false
+  }
 }
 
 const refreshAppointments = async () => {
-  await loadAppointments()
-  showNotification('Appointments refreshed!', 'success')
+  try {
+    // Cleanup existing listener
+    if (unsubscribe.value) {
+      unsubscribe.value()
+    }
+    
+    // Setup new listener
+    setupRealtimeListener()
+    showNotification('Appointments refreshed!', 'success')
+  } catch (error) {
+    console.error('Error refreshing appointments:', error)
+    showNotification('Failed to refresh appointments. Please try again.', 'error')
+  }
 }
 
 const closeAppointmentModal = () => {
@@ -561,7 +917,15 @@ const closeAppointmentModal = () => {
 
 // Load appointments on component mount
 onMounted(() => {
-  loadAppointments()
+  setupRealtimeListener()
+})
+
+// Cleanup real-time listener on component unmount
+onUnmounted(() => {
+  if (unsubscribe.value) {
+    unsubscribe.value()
+    unsubscribe.value = null
+  }
 })
 </script>
 
@@ -587,12 +951,49 @@ onMounted(() => {
   color: #1f2937;
 }
 
+.header-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: pulse 2s infinite;
+}
+
+.connection-status.connected .status-dot {
+  background: #10b981;
+  animation: pulse 2s infinite;
+}
+
+.connection-status.disconnected .status-dot {
+  background: #ef4444;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
 .header-actions {
   display: flex;
   gap: 1rem;
 }
 
-.btn-primary, .btn-secondary, .btn-danger {
+.btn-primary, .btn-secondary, .btn-success, .btn-danger {
   border: none;
   padding: 0.75rem 1.5rem;
   border-radius: 8px;
@@ -601,7 +1002,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  transition: transform 0.2s;
+  transition: all 0.2s ease;
 }
 
 .btn-primary {
@@ -614,13 +1015,36 @@ onMounted(() => {
   color: #374151;
 }
 
+.btn-success {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-success::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transition: left 0.5s;
+}
+
+.btn-success:hover::before {
+  left: 100%;
+}
+
 .btn-danger {
   background: #fee2e2;
   color: #dc2626;
 }
 
-.btn-primary:hover, .btn-secondary:hover, .btn-danger:hover {
+.btn-primary:hover, .btn-secondary:hover, .btn-success:hover, .btn-danger:hover {
   transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
 .booking-stats {
@@ -1129,6 +1553,281 @@ onMounted(() => {
   margin-right: 0.5rem;
 }
 
+/* Remark styles */
+.remark-section {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.remark-display {
+  margin-top: 0.5rem;
+}
+
+.remark-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.remark-text {
+  flex: 1;
+  color: #374151;
+  line-height: 1.5;
+  word-wrap: break-word;
+}
+
+.no-remark {
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.remark-edit {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  resize: vertical;
+  min-height: 80px;
+  font-family: inherit;
+}
+
+.remark-edit:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.remark-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-edit-remark {
+  background: #f3f4f6;
+  border: 1px solid #d1d5db;
+  color: #374151;
+  padding: 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  transition: all 0.2s;
+}
+
+.btn-edit-remark:hover {
+  background: #e5e7eb;
+  border-color: #9ca3af;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-save, .btn-cancel {
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.btn-save {
+  background: #10b981;
+  color: white;
+}
+
+.btn-save:hover:not(:disabled) {
+  background: #059669;
+}
+
+.btn-save:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.btn-cancel {
+  background: #ef4444;
+  color: white;
+}
+
+.btn-cancel:hover {
+  background: #dc2626;
+}
+
+/* Read status styles */
+.read-status {
+  color: #10b981;
+  font-weight: 600;
+}
+
+.unread-status {
+  color: #f59e0b;
+  font-weight: 600;
+}
+
+.read-status-badge {
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.375rem 0.75rem;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.read-status-badge.read {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.read-status-badge.unread {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+/* Table remark styles */
+.remark-cell {
+  max-width: 200px;
+  word-wrap: break-word;
+}
+
+.remark-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.remark-text {
+  color: #374151;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.no-remark {
+  color: #9ca3af;
+  font-style: italic;
+  font-size: 0.875rem;
+}
+
+/* Status display styles */
+.status-display {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: flex-start;
+}
+
+.read-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.read-badge.read {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.read-badge.unread {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+/* Action button styles */
+.btn-read {
+  border: none;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: all 0.2s;
+  min-width: 100px;
+  justify-content: center;
+}
+
+.btn-read.unread {
+  background: #3b82f6;
+  color: white;
+  border: 1px solid #3b82f6;
+}
+
+.btn-read.unread:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+}
+
+.btn-read.read {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  cursor: default;
+}
+
+.btn-read.read:hover {
+  background: #dcfce7;
+  color: #166534;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-read:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-text {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.read-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  min-width: 100px;
+  justify-content: center;
+  cursor: default;
+}
+
+.read-text {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 .appointment-detail-actions {
   display: flex;
   gap: 1rem;
@@ -1137,7 +1836,7 @@ onMounted(() => {
   border-top: 1px solid #e5e7eb;
 }
 
-.btn-complete, .btn-delete {
+.btn-delete, .btn-read-modal {
   padding: 0.5rem 1rem;
   border: none;
   border-radius: 6px;
@@ -1148,6 +1847,19 @@ onMounted(() => {
   font-size: 0.875rem;
   font-weight: 500;
   transition: all 0.2s;
+}
+
+.btn-read-modal {
+  background: #3b82f6;
+  color: white;
+  border: 1px solid #3b82f6;
+}
+
+.btn-read-modal:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
 }
 
 .btn-complete {
@@ -1347,5 +2059,82 @@ onMounted(() => {
     height: 20px;
     padding: 0.125rem;
   }
+}
+
+/* Delete Modal Styles */
+.delete-modal {
+  max-width: 400px;
+}
+
+.delete-content {
+  padding: 2rem;
+  text-align: center;
+}
+
+.delete-icon {
+  color: #ef4444;
+  margin-bottom: 1rem;
+}
+
+.delete-content h3 {
+  margin: 0 0 1rem 0;
+  color: #1f2937;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.delete-content p {
+  margin: 0;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.btn-delete {
+  background: #ef4444;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: #dc2626;
+  transform: translateY(-1px);
+}
+
+.btn-delete:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.btn-secondary {
+  background: #f3f4f6;
+  color: #374151;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-secondary:hover {
+  background: #e5e7eb;
 }
 </style>

@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stats Demo - Al Abeer Dental Center</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    
+    <!-- PureCounter CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/purecounter@1.0.0/dist/purecounter.min.css">
+    
+    <!-- AOS Animation CSS -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    
+    <style>
+        .stats.section {
+            padding: 80px 0;
+            background: #f8fafc;
+        }
+        
+        .light-background {
+            background: #f8fafc;
+        }
+        
+        .stats-item {
+            padding: 2rem 1rem;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .stats-item:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+        }
+        
+        .stats-item i {
+            color: #667eea;
+            margin-bottom: 1rem;
+        }
+        
+        .stats-item .purecounter {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #1f2937;
+            display: block;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stats-item p {
+            margin: 0;
+            color: #6b7280;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+        
+        .loading-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem 2rem;
+            text-align: center;
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 1rem;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem 2rem;
+            text-align: center;
+        }
+        
+        .error-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: #ef4444;
+        }
+        
+        .error-state h3 {
+            margin: 0 0 0.5rem 0;
+            color: #1f2937;
+        }
+        
+        .error-state p {
+            margin: 0;
+            color: #6b7280;
+        }
+        
+        @media (max-width: 768px) {
+            .stats.section {
+                padding: 60px 0;
+            }
+            
+            .stats-item {
+                padding: 1.5rem 1rem;
+                margin-bottom: 1rem;
+            }
+            
+            .stats-item .purecounter {
+                font-size: 2rem;
+            }
+            
+            .stats-item i {
+                font-size: 2rem !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Stats Section -->
+    <section id="stats" class="stats section light-background" itemscope itemtype="https://schema.org/Service">
+        <div class="container" data-aos="fade-up" data-aos-delay="100">
+            <!-- Loading State -->
+            <div id="loadingState" class="loading-state" style="display: none;">
+                <div class="loading-spinner"></div>
+                <p>Loading statistics...</p>
+            </div>
+
+            <!-- Error State -->
+            <div id="errorState" class="error-state" style="display: none;">
+                <div class="error-icon">⚠️</div>
+                <h3>Unable to Load Statistics</h3>
+                <p>Please check back later</p>
+            </div>
+
+            <!-- Stats Display -->
+            <div id="statsDisplay" class="row gy-4">
+                <!-- Stats will be loaded here dynamically -->
+            </div>
+        </div>
+
+        <!-- Structured Data for Stats (SEO) -->
+        <script type="application/ld+json" id="structuredData">
+        {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            "name": "Al Abeer Dental Center",
+            "serviceType": "Dental Services",
+            "statistics": {
+                "happyPatients": {
+                    "@type": "QuantitativeValue",
+                    "value": "51260",
+                    "unitCode": "C62"
+                },
+                "successfulTreatments": {
+                    "@type": "QuantitativeValue",
+                    "value": "51259",
+                    "unitCode": "C62"
+                },
+                "yearsOfExperience": {
+                    "@type": "QuantitativeValue",
+                    "value": "14",
+                    "unitCode": "Y52"
+                },
+                "expertDentists": {
+                    "@type": "QuantitativeValue",
+                    "value": "12",
+                    "unitCode": "C62"
+                }
+            },
+            "sameAs": [
+                "https://www.facebook.com/abeerdentalcentre",
+                "https://www.instagram.com/abeer_dental"
+            ]
+        }
+        </script>
+    </section>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+        import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyAb939ngV2fod3u7Xs3qhfMbz_INV0gYVU",
+            authDomain: "abeer-website.firebaseapp.com",
+            projectId: "abeer-website",
+            storageBucket: "abeer-website.firebasestorage.app",
+            messagingSenderId: "240158370237",
+            appId: "1:240158370237:web:091b0165445e0111814ad4",
+            measurementId: "G-FTWN96CQQC"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Default stats (fallback)
+        const defaultStats = {
+            happyPatients: 51260,
+            successfulTreatments: 51259,
+            yearsExperience: 14,
+            expertDentists: 12,
+            organizationName: 'Al Abeer Dental Center',
+            serviceType: 'Dental Services',
+            facebookUrl: 'https://www.facebook.com/abeerdentalcentre',
+            instagramUrl: 'https://www.instagram.com/abeer_dental'
+        };
+
+        // Display stats
+        function displayStats(stats) {
+            const statsDisplay = document.getElementById('statsDisplay');
+            const loadingState = document.getElementById('loadingState');
+            const errorState = document.getElementById('errorState');
+            
+            // Hide loading and error states
+            loadingState.style.display = 'none';
+            errorState.style.display = 'none';
+            
+            // Show stats display
+            statsDisplay.style.display = 'block';
+            
+            // Create stats HTML
+            const statsHTML = `
+                <!-- Happy Patients Stat -->
+                <div class="col-lg-3 col-md-6">
+                    <div class="stats-item text-center w-100 h-100" itemprop="serviceType">
+                        <i class="bi bi-emoji-smile fs-1 mb-3" aria-hidden="true"></i>
+                        <span data-purecounter-start="0" data-purecounter-end="${stats.happyPatients}" data-purecounter-duration="1" class="purecounter" itemprop="numberOfPatients">${stats.happyPatients}</span>
+                        <p itemprop="description">Happy Patients</p>
+                    </div>
+                </div>
+
+                <!-- Successful Treatments Stat -->
+                <div class="col-lg-3 col-md-6">
+                    <div class="stats-item text-center w-100 h-100" itemprop="serviceType">
+                        <i class="bi bi-check2-circle fs-1 mb-3" aria-hidden="true"></i>
+                        <span data-purecounter-start="0" data-purecounter-end="${stats.successfulTreatments}" data-purecounter-duration="1" class="purecounter" itemprop="numberOfTreatments">${stats.successfulTreatments}</span>
+                        <p itemprop="description">Successful Treatments</p>
+                    </div>
+                </div>
+
+                <!-- Years of Experience Stat -->
+                <div class="col-lg-3 col-md-6">
+                    <div class="stats-item text-center w-100 h-100" itemprop="serviceType">
+                        <i class="bi bi-calendar3 fs-1 mb-3" aria-hidden="true"></i>
+                        <span data-purecounter-start="0" data-purecounter-end="${stats.yearsExperience}" data-purecounter-duration="1" class="purecounter" itemprop="yearsOfExperience">${stats.yearsExperience}</span>
+                        <p itemprop="description">Years Experience</p>
+                    </div>
+                </div>
+
+                <!-- Expert Dentists Stat -->
+                <div class="col-lg-3 col-md-6">
+                    <div class="stats-item text-center w-100 h-100" itemprop="serviceType">
+                        <i class="bi bi-people fs-1 mb-3" aria-hidden="true"></i>
+                        <span data-purecounter-start="0" data-purecounter-end="${stats.expertDentists}" data-purecounter-duration="1" class="purecounter" itemprop="numberOfExperts">${stats.expertDentists}</span>
+                        <p itemprop="description">Expert Dentists</p>
+                    </div>
+                </div>
+            `;
+            
+            statsDisplay.innerHTML = statsHTML;
+            
+            // Update structured data
+            updateStructuredData(stats);
+            
+            // Initialize PureCounter
+            initializePureCounter();
+        }
+
+        // Update structured data
+        function updateStructuredData(stats) {
+            const structuredData = {
+                "@context": "https://schema.org",
+                "@type": "Organization",
+                "name": stats.organizationName,
+                "serviceType": stats.serviceType,
+                "statistics": {
+                    "happyPatients": {
+                        "@type": "QuantitativeValue",
+                        "value": stats.happyPatients.toString(),
+                        "unitCode": "C62"
+                    },
+                    "successfulTreatments": {
+                        "@type": "QuantitativeValue",
+                        "value": stats.successfulTreatments.toString(),
+                        "unitCode": "C62"
+                    },
+                    "yearsOfExperience": {
+                        "@type": "QuantitativeValue",
+                        "value": stats.yearsExperience.toString(),
+                        "unitCode": "Y52"
+                    },
+                    "expertDentists": {
+                        "@type": "QuantitativeValue",
+                        "value": stats.expertDentists.toString(),
+                        "unitCode": "C62"
+                    }
+                },
+                "sameAs": [
+                    stats.facebookUrl,
+                    stats.instagramUrl
+                ].filter(url => url && url.trim() !== '')
+            };
+            
+            document.getElementById('structuredData').textContent = JSON.stringify(structuredData);
+        }
+
+        // Initialize PureCounter
+        function initializePureCounter() {
+            if (window.PureCounter) {
+                new window.PureCounter();
+            } else {
+                // Load PureCounter from CDN
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/purecounter@1.0.0/dist/purecounter.min.js';
+                script.onload = () => {
+                    if (window.PureCounter) {
+                        new window.PureCounter();
+                    }
+                };
+                document.head.appendChild(script);
+            }
+        }
+
+        // Show loading state
+        function showLoading() {
+            document.getElementById('loadingState').style.display = 'flex';
+            document.getElementById('errorState').style.display = 'none';
+            document.getElementById('statsDisplay').style.display = 'none';
+        }
+
+        // Show error state
+        function showError() {
+            document.getElementById('loadingState').style.display = 'none';
+            document.getElementById('errorState').style.display = 'flex';
+            document.getElementById('statsDisplay').style.display = 'none';
+        }
+
+        // Load stats from Firebase
+        function loadStats() {
+            showLoading();
+            
+            const unsubscribe = onSnapshot(collection(db, 'stats'), (querySnapshot) => {
+                if (querySnapshot.empty) {
+                    // No stats found, use default
+                    displayStats(defaultStats);
+                    return;
+                }
+
+                // Get the first (and should be only) stats document
+                const statsDoc = querySnapshot.docs[0];
+                const stats = statsDoc.data();
+                
+                // Merge with defaults to ensure all fields are present
+                const mergedStats = { ...defaultStats, ...stats };
+                
+                displayStats(mergedStats);
+            }, (error) => {
+                console.error('Error loading stats:', error);
+                showError();
+            });
+
+            // Return unsubscribe function for cleanup if needed
+            return unsubscribe;
+        }
+
+        // Load stats when page loads
+        window.addEventListener('load', loadStats);
+    </script>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- AOS Animation JS -->
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script>
+        AOS.init();
+    </script>
+</body>
+</html>

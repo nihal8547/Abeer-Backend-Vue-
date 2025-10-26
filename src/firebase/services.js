@@ -25,7 +25,9 @@ const COLLECTIONS = {
   OFFERS: 'offers',
   TESTIMONIALS: 'testimonials',
   CONTACTS: 'contacts',
-  BOOKINGS: 'bookings'
+  BOOKINGS: 'bookings',
+  STATS: 'stats',
+  SERVICES: 'services'
 }
 
 // Generic CRUD operations
@@ -203,6 +205,76 @@ export const bookingService = {
   
   subscribe(callback) {
     return subscribeToCollection(COLLECTIONS.BOOKINGS, callback)
+  }
+}
+
+export const statsService = {
+  async getAll() {
+    return await getDocuments(COLLECTIONS.STATS)
+  },
+  
+  async create(statsData) {
+    return await createDocument(COLLECTIONS.STATS, statsData)
+  },
+  
+  async update(id, statsData) {
+    return await updateDocument(COLLECTIONS.STATS, id, statsData)
+  },
+  
+  async delete(id) {
+    return await deleteDocument(COLLECTIONS.STATS, id)
+  },
+  
+  subscribe(callback) {
+    return subscribeToCollection(COLLECTIONS.STATS, callback)
+  },
+
+  // Get the main stats document (assuming there's only one stats document)
+  async getMainStats() {
+    try {
+      const stats = await this.getAll()
+      return stats.length > 0 ? stats[0] : null
+    } catch (error) {
+      console.error('Error getting main stats:', error)
+      throw error
+    }
+  },
+
+  // Update main stats document
+  async updateMainStats(statsData) {
+    try {
+      const existingStats = await this.getMainStats()
+      if (existingStats) {
+        return await this.update(existingStats.id, statsData)
+      } else {
+        return await this.create(statsData)
+      }
+    } catch (error) {
+      console.error('Error updating main stats:', error)
+      throw error
+    }
+  }
+}
+
+export const serviceService = {
+  async getAll() {
+    return await getDocuments(COLLECTIONS.SERVICES, 'createdAt', 'desc')
+  },
+  
+  async create(serviceData) {
+    return await createDocument(COLLECTIONS.SERVICES, serviceData)
+  },
+  
+  async update(id, serviceData) {
+    return await updateDocument(COLLECTIONS.SERVICES, id, serviceData)
+  },
+  
+  async delete(id) {
+    return await deleteDocument(COLLECTIONS.SERVICES, id)
+  },
+  
+  subscribe(callback) {
+    return subscribeToCollection(COLLECTIONS.SERVICES, callback, 'createdAt', 'desc')
   }
 }
 
@@ -416,6 +488,86 @@ export const imageService = {
       return await deleteDocument(COLLECTIONS.DOCTORS, doctorId)
     } catch (error) {
       console.error('Error deleting doctor with image:', error)
+      throw error
+    }
+  },
+
+  // Service-specific image functions
+  async createServiceWithImage(serviceData, imageFile) {
+    try {
+      // Upload image first
+      const imageData = await this.uploadImage(imageFile, 'services')
+      
+      // Create service document with image data
+      const serviceWithImage = {
+        ...serviceData,
+        imageUrl: imageData.url,
+        imageFileName: imageData.fileName,
+        imageSize: imageData.size,
+        imageType: imageData.type
+      }
+      
+      return await createDocument(COLLECTIONS.SERVICES, serviceWithImage)
+    } catch (error) {
+      console.error('Error creating service with image:', error)
+      throw error
+    }
+  },
+
+  async updateServiceWithImage(serviceId, serviceData, imageFile) {
+    try {
+      let imageData = null
+      
+      if (imageFile) {
+        // Upload new image
+        imageData = await this.uploadImage(imageFile, 'services')
+        
+        // Delete old image if it exists
+        if (serviceData.oldImageUrl) {
+          try {
+            await this.deleteImage(serviceData.oldImageUrl)
+          } catch (deleteError) {
+            console.warn('Could not delete old image:', deleteError)
+          }
+        }
+      }
+      
+      // Update service document
+      const updateData = {
+        ...serviceData,
+        ...(imageData && {
+          imageUrl: imageData.url,
+          imageFileName: imageData.fileName,
+          imageSize: imageData.size,
+          imageType: imageData.type
+        })
+      }
+      
+      // Remove old image fields from update data
+      delete updateData.oldImageUrl
+      
+      return await updateDocument(COLLECTIONS.SERVICES, serviceId, updateData)
+    } catch (error) {
+      console.error('Error updating service with image:', error)
+      throw error
+    }
+  },
+
+  async deleteServiceWithImage(serviceId, imageUrl) {
+    try {
+      // Delete image from storage
+      if (imageUrl) {
+        try {
+          await this.deleteImage(imageUrl)
+        } catch (deleteError) {
+          console.warn('Could not delete image from storage:', deleteError)
+        }
+      }
+      
+      // Delete service document
+      return await deleteDocument(COLLECTIONS.SERVICES, serviceId)
+    } catch (error) {
+      console.error('Error deleting service with image:', error)
       throw error
     }
   }

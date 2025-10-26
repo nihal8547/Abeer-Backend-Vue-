@@ -2,17 +2,18 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuth } from './firebase/auth'
+import { authService } from './firebase/auth'
 import Layout from './components/Layout.vue'
 
 const route = useRoute()
 const { user, loading } = useAuth()
 
 const showLayout = computed(() => {
-  return route.name !== 'Login' && user.value
+  return route.name !== 'Login' && (user.value || authService.hasValidSession())
 })
 
 const showLogin = computed(() => {
-  return route.name === 'Login' || (!user.value && !loading.value)
+  return route.name === 'Login' || (!user.value && !loading.value && !authService.hasValidSession())
 })
 </script>
 

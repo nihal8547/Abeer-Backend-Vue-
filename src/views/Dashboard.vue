@@ -22,77 +22,121 @@
       </div>
       
       <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon">
-          <Users size="24" />
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Users size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Total Doctors</h3>
+            <p class="stat-number">{{ stats.totalDoctors }}</p>
+          </div>
         </div>
-        <div class="stat-content">
-          <h3>Total Doctors</h3>
-          <p class="stat-number">{{ stats.totalDoctors }}</p>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Calendar size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Total Appointments</h3>
+            <p class="stat-number">{{ stats.totalAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Clock size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Today's Appointments</h3>
+            <p class="stat-number">{{ stats.todayAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <MailOpen size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Unread Appointments</h3>
+            <p class="stat-number">{{ stats.unreadAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Building size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Al Waab St</h3>
+            <p class="stat-number">{{ stats.alWaabAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Building size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Umm Al Dawn St</h3>
+            <p class="stat-number">{{ stats.ummAlDawnAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <CheckCircle size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Completed</h3>
+            <p class="stat-number">{{ stats.completedAppointments }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Phone size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Contact Messages</h3>
+            <p class="stat-number">{{ stats.totalContacts }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <MessageSquare size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Testimonials</h3>
+            <p class="stat-number">{{ stats.totalTestimonials }}</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon">
+            <Percent size="24" />
+          </div>
+          <div class="stat-content">
+            <h3>Offers</h3>
+            <p class="stat-number">{{ stats.totalOffers }}</p>
+          </div>
         </div>
       </div>
-      
-      <div class="stat-card">
-        <div class="stat-icon">
-          <Calendar size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>Today's Bookings</h3>
-          <p class="stat-number">{{ stats.todayBookings }}</p>
-        </div>
-      </div>
-      
-      <div class="stat-card">
-        <div class="stat-icon">
-          <Percent size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>Active Offers</h3>
-          <p class="stat-number">{{ stats.activeOffers }}</p>
-        </div>
-      </div>
-      
-      <div class="stat-card">
-        <div class="stat-icon">
-          <MessageSquare size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>Testimonials</h3>
-          <p class="stat-number">{{ stats.totalTestimonials }}</p>
-        </div>
-      </div>
-      
-      <div class="stat-card">
-        <div class="stat-icon">
-          <Phone size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>Contact Messages</h3>
-          <p class="stat-number">{{ stats.totalContacts }}</p>
-        </div>
-      </div>
-      
-      <div class="stat-card">
-        <div class="stat-icon">
-          <TrendingUp size="24" />
-        </div>
-        <div class="stat-content">
-          <h3>This Week Bookings</h3>
-          <p class="stat-number">{{ stats.weekBookings }}</p>
-        </div>
-      </div>
-    </div>
 
     <div class="dashboard-content">
       <div class="recent-bookings">
-        <h2>Recent Bookings</h2>
+        <h2>Recent Appointments</h2>
         <div class="bookings-list">
-          <div v-for="booking in recentBookings" :key="booking.id" class="booking-item">
+          <div v-for="appointment in recentAppointments" :key="appointment.id" class="booking-item">
             <div class="booking-info">
-              <h4>{{ booking.patientName }}</h4>
-              <p>{{ booking.doctorName }} - {{ booking.date }}</p>
+              <h4>{{ appointment.patientName }}</h4>
+              <p>{{ appointment.treatment }} - {{ appointment.clinic }}</p>
+              <p class="appointment-date">{{ formatDate(appointment.date) }}</p>
             </div>
-            <span class="booking-status" :class="booking.status">{{ booking.status }}</span>
+            <div class="booking-status-container">
+              <span class="booking-status" :class="appointment.status">{{ appointment.status }}</span>
+              <span v-if="!appointment.read" class="unread-indicator">New</span>
+            </div>
           </div>
         </div>
       </div>
@@ -106,7 +150,11 @@
           </router-link>
           <router-link to="/booking" class="action-card">
             <Calendar size="32" />
-            <span>View Bookings</span>
+            <span>View Appointments</span>
+          </router-link>
+          <router-link to="/services" class="action-card">
+            <Building size="32" />
+            <span>Manage Services</span>
           </router-link>
           <router-link to="/offers" class="action-card">
             <Percent size="32" />
@@ -116,6 +164,10 @@
             <MessageSquare size="32" />
             <span>Testimonials</span>
           </router-link>
+          <router-link to="/contact" class="action-card">
+            <Phone size="32" />
+            <span>Contact Messages</span>
+          </router-link>
         </div>
       </div>
     </div>
@@ -124,112 +176,205 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
-import { Users, Calendar, Percent, MessageSquare, Phone, TrendingUp } from 'lucide-vue-next'
-import { doctorService, offerService, testimonialService, bookingService, contactService } from '../firebase/services'
+import { ref, onMounted, computed, onUnmounted } from 'vue'
+import { Users, Calendar, Percent, MessageSquare, Phone, TrendingUp, Building, MailOpen, CheckCircle, Clock } from 'lucide-vue-next'
+import { db } from '../firebase/config'
+import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore'
 
 const loading = ref(true)
 const error = ref(null)
 
 const stats = ref({
   totalDoctors: 0,
-  todayBookings: 0,
-  activeOffers: 0,
+  totalAppointments: 0,
+  todayAppointments: 0,
+  unreadAppointments: 0,
+  totalOffers: 0,
   totalTestimonials: 0,
   totalContacts: 0,
-  weekBookings: 0
+  unreadContacts: 0,
+  alWaabAppointments: 0,
+  ummAlDawnAppointments: 0,
+  completedAppointments: 0
 })
 
-const recentBookings = ref([])
+const recentAppointments = ref([])
 const doctors = ref([])
 const offers = ref([])
 const testimonials = ref([])
-const bookings = ref([])
+const appointments = ref([])
 const contacts = ref([])
+const services = ref([])
 
-const todayBookings = computed(() => {
+// Real-time listeners
+const unsubscribeFunctions = ref([])
+
+const todayAppointments = computed(() => {
   const today = new Date().toISOString().split('T')[0]
-  return bookings.value.filter(booking => booking.date === today)
+  return appointments.value.filter(apt => {
+    const aptDate = apt.appointmentDate?.toDate ? apt.appointmentDate.toDate() : new Date(apt.appointmentDate)
+    return aptDate.toISOString().split('T')[0] === today
+  })
 })
 
-const activeOffers = computed(() => {
-  return offers.value.filter(offer => offer.status === 'active')
+const unreadAppointments = computed(() => {
+  return appointments.value.filter(apt => !apt.read)
 })
 
-const weekBookings = computed(() => {
-  const oneWeekAgo = new Date()
-  oneWeekAgo.setDate(oneWeekAgo.getDate() - 7)
-  return bookings.value.filter(booking => new Date(booking.date) >= oneWeekAgo)
+const unreadContacts = computed(() => {
+  return contacts.value.filter(contact => !contact.read)
 })
 
-const loadDashboardData = async () => {
+const alWaabAppointments = computed(() => {
+  return appointments.value.filter(apt => apt.clinic === 'Al Waab St')
+})
+
+const ummAlDawnAppointments = computed(() => {
+  return appointments.value.filter(apt => apt.clinic === 'Umm Al Dawn St')
+})
+
+const completedAppointments = computed(() => {
+  return appointments.value.filter(apt => apt.status === 'Completed' || apt.status === 'completed')
+})
+
+const setupRealtimeListeners = () => {
   try {
     loading.value = true
     error.value = null
-    
-    // Load all data in parallel
-    const [doctorsData, offersData, testimonialsData, bookingsData, contactsData] = await Promise.all([
-      doctorService.getAll(),
-      offerService.getAll(),
-      testimonialService.getAll(),
-      bookingService.getAll(),
-      contactService.getAll()
-    ])
 
-    doctors.value = doctorsData || []
-    offers.value = offersData || []
-    testimonials.value = testimonialsData || []
-    bookings.value = bookingsData || []
-    contacts.value = contactsData || []
+    // Listen to doctors collection
+    const doctorsQuery = query(collection(db, "doctors"), orderBy("createdAt", "desc"))
+    const unsubscribeDoctors = onSnapshot(doctorsQuery, (snapshot) => {
+      doctors.value = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+      updateStats()
+    })
 
-    // Update stats
-    stats.value = {
-      totalDoctors: doctors.value.length,
-      todayBookings: todayBookings.value.length,
-      activeOffers: activeOffers.value.length,
-      totalTestimonials: testimonials.value.length,
-      totalContacts: contacts.value.length,
-      weekBookings: weekBookings.value.length
-    }
+    // Listen to appointments collection
+    const appointmentsQuery = query(collection(db, "appointments"), orderBy("appointmentDate", "desc"))
+    const unsubscribeAppointments = onSnapshot(appointmentsQuery, (snapshot) => {
+      appointments.value = snapshot.docs.map(doc => {
+        const data = doc.data()
+        return {
+          id: doc.id,
+          ...data,
+          appointmentDate: data.appointmentDate?.toDate ? data.appointmentDate.toDate() : new Date(data.appointmentDate || 0)
+        }
+      })
+      updateStats()
+      updateRecentAppointments()
+    })
 
-    // Get recent bookings (last 5)
-    recentBookings.value = bookings.value
-      .sort((a, b) => new Date(b.date) - new Date(a.date))
-      .slice(0, 5)
-      .map(booking => ({
-        id: booking.id,
-        patientName: booking.patientName || booking.name,
-        doctorName: booking.doctorName || booking.doctor,
-        date: booking.date,
-        status: booking.status
-      }))
+    // Listen to offers collection
+    const offersQuery = query(collection(db, "offers"), orderBy("createdAt", "desc"))
+    const unsubscribeOffers = onSnapshot(offersQuery, (snapshot) => {
+      offers.value = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+      updateStats()
+    })
+
+    // Listen to testimonials collection
+    const testimonialsQuery = query(collection(db, "testimonials"), orderBy("createdAt", "desc"))
+    const unsubscribeTestimonials = onSnapshot(testimonialsQuery, (snapshot) => {
+      testimonials.value = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+      updateStats()
+    })
+
+    // Listen to contact messages collection
+    const contactsQuery = query(collection(db, "contactMessages"), orderBy("timestamp", "desc"))
+    const unsubscribeContacts = onSnapshot(contactsQuery, (snapshot) => {
+      contacts.value = snapshot.docs.map(doc => {
+        const data = doc.data()
+        return {
+          id: doc.id,
+          ...data,
+          timestamp: data.timestamp?.toDate ? data.timestamp.toDate() : new Date(data.timestamp || 0)
+        }
+      })
+      updateStats()
+    })
+
+    // Listen to services collection
+    const servicesQuery = query(collection(db, "services"), orderBy("createdAt", "desc"))
+    const unsubscribeServices = onSnapshot(servicesQuery, (snapshot) => {
+      services.value = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+      updateStats()
+    })
+
+    // Store unsubscribe functions
+    unsubscribeFunctions.value = [
+      unsubscribeDoctors,
+      unsubscribeAppointments,
+      unsubscribeOffers,
+      unsubscribeTestimonials,
+      unsubscribeContacts,
+      unsubscribeServices
+    ]
+
+    loading.value = false
+    error.value = null
 
   } catch (err) {
-    console.error('Error loading dashboard data:', err)
+    console.error('Error setting up real-time listeners:', err)
     error.value = err.message || 'Failed to load dashboard data'
-    
-    // Fallback to static data if Firebase fails
-    stats.value = {
-      totalDoctors: 12,
-      todayBookings: 8,
-      activeOffers: 5,
-      totalTestimonials: 24,
-      totalContacts: 15,
-      weekBookings: 35
-    }
-    recentBookings.value = [
-      { id: 1, patientName: 'John Doe', doctorName: 'Dr. Smith', date: '2024-01-15 10:00', status: 'confirmed' },
-      { id: 2, patientName: 'Jane Wilson', doctorName: 'Dr. Johnson', date: '2024-01-15 11:30', status: 'pending' },
-      { id: 3, patientName: 'Mike Brown', doctorName: 'Dr. Davis', date: '2024-01-15 14:00', status: 'confirmed' },
-      { id: 4, patientName: 'Sarah Lee', doctorName: 'Dr. Wilson', date: '2024-01-15 15:30', status: 'cancelled' }
-    ]
-  } finally {
     loading.value = false
   }
 }
 
+const updateStats = () => {
+  stats.value = {
+    totalDoctors: doctors.value.length,
+    totalAppointments: appointments.value.length,
+    todayAppointments: todayAppointments.value.length,
+    unreadAppointments: unreadAppointments.value.length,
+    totalOffers: offers.value.length,
+    totalTestimonials: testimonials.value.length,
+    totalContacts: contacts.value.length,
+    unreadContacts: unreadContacts.value.length,
+    alWaabAppointments: alWaabAppointments.value.length,
+    ummAlDawnAppointments: ummAlDawnAppointments.value.length,
+    completedAppointments: completedAppointments.value.length
+  }
+}
+
+const updateRecentAppointments = () => {
+  recentAppointments.value = appointments.value
+    .sort((a, b) => b.appointmentDate - a.appointmentDate)
+    .slice(0, 5)
+    .map(appointment => ({
+      id: appointment.id,
+      patientName: appointment.name,
+      treatment: appointment.treatment,
+      clinic: appointment.clinic,
+      date: appointment.appointmentDate,
+      status: appointment.status,
+      read: appointment.read
+    }))
+}
+
+const formatDate = (date) => {
+  if (!date) return 'N/A'
+  const d = new Date(date)
+  return d.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
+const loadDashboardData = () => {
+  setupRealtimeListeners()
+}
+
 onMounted(() => {
   loadDashboardData()
+})
+
+onUnmounted(() => {
+  // Clean up all real-time listeners
+  unsubscribeFunctions.value.forEach(unsubscribe => {
+    if (unsubscribe) unsubscribe()
+  })
 })
 </script>
 
@@ -412,6 +557,29 @@ onMounted(() => {
   color: #6b7280;
 }
 
+.appointment-date {
+  font-size: 0.75rem !important;
+  color: #9ca3af !important;
+  margin-top: 0.25rem !important;
+}
+
+.booking-status-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.unread-indicator {
+  background: #fef3c7;
+  color: #92400e;
+  padding: 0.125rem 0.5rem;
+  border-radius: 12px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
 .booking-status {
   padding: 0.25rem 0.75rem;
   border-radius: 20px;
@@ -437,7 +605,7 @@ onMounted(() => {
 
 .actions-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
 }
 
@@ -466,16 +634,28 @@ onMounted(() => {
   text-align: center;
 }
 
+@media (max-width: 1024px) {
+  .actions-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 768px) {
   .dashboard-content {
     grid-template-columns: 1fr;
   }
   
   .stats-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
   }
   
   .actions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .stats-grid {
     grid-template-columns: 1fr;
   }
 }

@@ -134,7 +134,7 @@
           
           <div class="form-group">
             <label>Specialization</label>
-            <input v-model="formData.specialty" type="text" placeholder="e.g., Cardiologist, Dentist" required />
+            <input v-model="formData.specialty" type="text" placeholder="e.g., Cardiologist, Dentist, General Practice" required />
           </div>
           
           <div class="form-group">
@@ -193,6 +193,40 @@
         </form>
       </div>
     </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal-overlay" @click="closeDeleteModal">
+      <div class="modal-content delete-modal" @click.stop>
+        <div class="modal-header">
+          <h2>
+            <Trash2 size="20" />
+            Confirm Delete
+          </h2>
+          <button @click="closeDeleteModal" class="close-btn">
+            <X size="20" />
+          </button>
+        </div>
+        
+        <div class="delete-content">
+          <div class="delete-icon">
+            <Trash2 size="48" />
+          </div>
+          <h3>Are you sure you want to delete this doctor?</h3>
+          <p>This action cannot be undone. The doctor profile and associated image will be permanently removed.</p>
+        </div>
+        
+        <div class="modal-actions">
+          <button @click="closeDeleteModal" class="btn-secondary" :disabled="loading">
+            Cancel
+          </button>
+          <button @click="confirmDeleteDoctor" class="btn-delete" :disabled="loading">
+            <span v-if="loading" class="loading-spinner-small"></span>
+            <Trash2 v-else size="16" />
+            {{ loading ? 'Deleting...' : 'Delete Doctor' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -204,7 +238,9 @@ import * as XLSX from 'xlsx'
 
 const showAddModal = ref(false)
 const showEditModal = ref(false)
+const showDeleteModal = ref(false)
 const editingDoctor = ref(null)
+const doctorToDelete = ref(null)
 const loading = ref(false)
 const error = ref(null)
 const searchTerm = ref('')
@@ -436,7 +472,7 @@ const viewImage = (imageUrl) => {
 const changeImage = (doctor) => {
   editingDoctor.value = doctor
   formData.name = doctor.name
-  formData.specialty = doctor.specialty
+  formData.specialty = doctor.specialty || doctor.specialization || ''
   formData.license = doctor.license
   formData.image = doctor.image
   showEditModal.value = true
@@ -445,19 +481,25 @@ const changeImage = (doctor) => {
 const editDoctor = (doctor) => {
   editingDoctor.value = doctor
   formData.name = doctor.name
-  formData.specialty = doctor.specialty
+  formData.specialty = doctor.specialty || doctor.specialization || ''
   formData.license = doctor.license
   formData.image = doctor.image
   showEditModal.value = true
 }
 
 const deleteDoctor = async (id, imageUrl) => {
-  if (confirm('Are you sure you want to delete this doctor?')) {
+  showDeleteModal.value = true
+  doctorToDelete.value = { id, imageUrl }
+}
+
+const confirmDeleteDoctor = async () => {
+  if (doctorToDelete.value) {
     try {
       loading.value = true
-      await imageService.deleteDoctorWithImage(id, imageUrl)
+      await imageService.deleteDoctorWithImage(doctorToDelete.value.id, doctorToDelete.value.imageUrl)
       await loadDoctors()
       showSuccessMessage('Doctor deleted successfully!')
+      closeDeleteModal()
     } catch (err) {
       error.value = err.message || 'Failed to delete doctor'
       console.error('Error deleting doctor:', err)
@@ -465,6 +507,11 @@ const deleteDoctor = async (id, imageUrl) => {
       loading.value = false
     }
   }
+}
+
+const closeDeleteModal = () => {
+  showDeleteModal.value = false
+  doctorToDelete.value = null
 }
 
 const saveDoctor = async () => {
@@ -1234,6 +1281,69 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* Delete Modal Styles */
+.delete-modal {
+  max-width: 400px;
+}
+
+.delete-content {
+  padding: 2rem;
+  text-align: center;
+}
+
+.delete-icon {
+  color: #ef4444;
+  margin-bottom: 1rem;
+}
+
+.delete-content h3 {
+  margin: 0 0 1rem 0;
+  color: #1f2937;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.delete-content p {
+  margin: 0;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.btn-delete {
+  background: #ef4444;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: #dc2626;
+  transform: translateY(-1px);
+}
+
+.btn-delete:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.loading-spinner-small {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #ffffff;
+  border-top: 2px solid transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  display: inline-block;
 }
 
 /* Success Toast */

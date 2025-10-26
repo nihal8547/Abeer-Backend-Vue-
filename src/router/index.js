@@ -7,6 +7,9 @@ import Testimonials from '../views/Testimonials.vue'
 import Contact from '../views/Contact.vue'
 import Booking from '../views/Booking.vue'
 import Login from '../views/Login.vue'
+import Stats from '../views/Stats.vue'
+import PublicStats from '../views/PublicStats.vue'
+import Services from '../views/Services.vue'
 
 const routes = [
   {
@@ -57,6 +60,26 @@ const routes = [
     component: Booking,
     beforeEnter: requireAuth,
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/stats',
+    name: 'Stats',
+    component: Stats,
+    beforeEnter: requireAuth,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/services',
+    name: 'Services',
+    component: Services,
+    beforeEnter: requireAuth,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/public-stats',
+    name: 'PublicStats',
+    component: PublicStats,
+    meta: { requiresAuth: false }
   },
   {
     path: '/:pathMatch(.*)*',

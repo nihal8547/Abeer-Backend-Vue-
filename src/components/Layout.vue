@@ -104,11 +104,12 @@ import {
   MessageSquare, 
   Phone, 
   Calendar,
+  BarChart3,
+  Settings,
   Menu,
   X,
   ChevronDown,
   User,
-  Settings,
   LogOut
 } from 'lucide-vue-next'
 
@@ -126,9 +127,11 @@ const menuItems = [
   { name: 'Dashboard', path: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { name: 'Offers', path: '/offers', icon: Percent, label: 'Offers' },
   { name: 'Doctors', path: '/doctors', icon: Users, label: 'Doctors' },
+  { name: 'Services', path: '/services', icon: Settings, label: 'Services' },
   { name: 'Testimonials', path: '/testimonials', icon: MessageSquare, label: 'Testimonials' },
   { name: 'Contact', path: '/contact', icon: Phone, label: 'Contact' },
-  { name: 'Booking', path: '/booking', icon: Calendar, label: 'Booking' }
+  { name: 'Booking', path: '/booking', icon: Calendar, label: 'Booking' },
+  { name: 'Stats', path: '/stats', icon: BarChart3, label: 'Statistics' }
 ]
 
 const currentPageTitle = computed(() => {

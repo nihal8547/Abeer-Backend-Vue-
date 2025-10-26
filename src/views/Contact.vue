@@ -1,7 +1,13 @@
 <template>
   <div class="contact-page">
     <div class="page-header">
-      <h1>Contact Management</h1>
+      <div class="header-title">
+        <h1>Contact Management</h1>
+        <div class="connection-status" :class="{ 'connected': !loading && !error, 'disconnected': error }">
+          <div class="status-dot"></div>
+          <span>{{ error ? 'Disconnected' : 'Live Updates' }}</span>
+        </div>
+      </div>
       <div class="header-actions">
         <button @click="refreshMessages" class="btn-secondary">
           <RefreshCw size="20" />
@@ -10,6 +16,18 @@
         <button @click="markAllAsRead" class="btn-primary">
           <CheckCircle size="20" />
           Mark All as Read
+        </button>
+        <button @click="exportToExcel('all')" class="btn-secondary">
+          <Download size="20" />
+          Export All
+        </button>
+        <button @click="exportToExcel('Al Waab St')" class="btn-secondary">
+          <Download size="20" />
+          Export Al Waab St
+        </button>
+        <button @click="exportToExcel('Umm Al Dawn St')" class="btn-secondary">
+          <Download size="20" />
+          Export Umm Al Dawn St
         </button>
       </div>
     </div>
@@ -44,6 +62,26 @@
           <p class="stat-number">{{ pendingReplies }}</p>
         </div>
       </div>
+      
+      <div class="stat-card">
+        <div class="stat-icon">
+          <Building size="24" />
+        </div>
+        <div class="stat-content">
+          <h3>Al Waab St</h3>
+          <p class="stat-number">{{ alWaabMessages }}</p>
+        </div>
+      </div>
+      
+      <div class="stat-card">
+        <div class="stat-icon">
+          <Building size="24" />
+        </div>
+        <div class="stat-content">
+          <h3>Umm Al Dawn St</h3>
+          <p class="stat-number">{{ ummAlDawnMessages }}</p>
+        </div>
+      </div>
     </div>
 
     <div class="contact-content">
@@ -66,6 +104,11 @@
               <option value="new">New</option>
               <option value="pending">Pending</option>
               <option value="resolved">Resolved</option>
+            </select>
+            <select v-model="clinicFilter" @change="filterMessages">
+              <option value="all">All Clinics</option>
+              <option value="Al Waab St">Al Waab St</option>
+              <option value="Umm Al Dawn St">Umm Al Dawn St</option>
             </select>
           </div>
         </div>
@@ -243,11 +286,44 @@
         </div>
       </div>
     </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div v-if="showDeleteModal" class="modal-overlay" @click="closeDeleteModal">
+      <div class="modal-content delete-modal" @click.stop>
+        <div class="modal-header">
+          <h2>
+            <Trash2 size="20" />
+            Confirm Delete
+          </h2>
+          <button @click="closeDeleteModal" class="close-btn">
+            <X size="20" />
+          </button>
+        </div>
+        
+        <div class="delete-content">
+          <div class="delete-icon">
+            <Trash2 size="48" />
+          </div>
+          <h3>Are you sure you want to delete this message?</h3>
+          <p>This action cannot be undone. The contact message will be permanently removed.</p>
+        </div>
+        
+        <div class="modal-actions">
+          <button @click="closeDeleteModal" class="btn-secondary">
+            Cancel
+          </button>
+          <button @click="confirmDeleteMessage" class="btn-delete">
+            <Trash2 size="16" />
+            Delete Message
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { 
   Mail, 
   MailOpen, 
@@ -259,13 +335,19 @@ import {
   Trash2, 
   X,
   Search,
-  Filter
+  Filter,
+  Building,
+  Download
 } from 'lucide-vue-next'
 import { db } from '../firebase/config'
-import { collection, getDocs, doc, updateDoc, deleteDoc } from 'firebase/firestore'
+import { collection, getDocs, doc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'firebase/firestore'
+import * as XLSX from 'xlsx'
 
 const statusFilter = ref('all')
+const clinicFilter = ref('all')
 const selectedMessage = ref(null)
+const showDeleteModal = ref(false)
+const messageToDelete = ref(null)
 const searchQuery = ref('')
 const loading = ref(false)
 const error = ref(null)
@@ -273,6 +355,7 @@ const error = ref(null)
 const messages = ref([])
 const allMessages = ref([])
 const filteredMessages = ref([])
+const unsubscribe = ref(null)
 
 // Pagination
 const currentPage = ref(1)
@@ -280,67 +363,109 @@ const itemsPerPage = ref(20)
 const totalPages = ref(1)
 const paginatedMessages = ref([])
 
-// Load messages from Firebase
-const loadMessages = async () => {
+// Setup real-time listener for contact messages
+const setupRealtimeListener = () => {
   try {
     loading.value = true
     error.value = null
     
-    // Get contact messages from the same collection as your working code
-    const querySnapshot = await getDocs(collection(db, "contactMessages"))
-    const data = []
+    // Create a query to get all contact messages ordered by timestamp
+    const q = query(
+      collection(db, "contactMessages"),
+      orderBy("timestamp", "desc")
+    )
     
-    querySnapshot.forEach((docSnapshot) => {
-      const message = docSnapshot.data()
-      const messageId = docSnapshot.id
+    // Set up real-time listener
+    unsubscribe.value = onSnapshot(q, (querySnapshot) => {
+      const data = []
       
-      // Map the data to match your existing structure
-      data.push({
-        id: messageId,
-        name: message.name || 'Unknown',
-        email: message.email || 'No email',
-        phone: message.phone || 'No phone',
-        clinic: message.clinic || 'No clinic',
-        subject: message.subject || message.message?.substring(0, 50) + '...' || 'No subject',
-        message: message.message || message.text || 'No message',
-        timestamp: message.timestamp || message.createdAt || new Date(),
-        status: message.status || 'new',
-        read: message.read || false,
-        remark: message.remark || ''
+      querySnapshot.forEach((docSnapshot) => {
+        const message = docSnapshot.data()
+        const messageId = docSnapshot.id
+        
+        // Map the data to match your existing structure
+        data.push({
+          id: messageId,
+          name: message.name || 'Unknown',
+          email: message.email || 'No email',
+          phone: message.phone || 'No phone',
+          clinic: message.clinic || 'No clinic',
+          subject: message.subject || message.message?.substring(0, 50) + '...' || 'No subject',
+          message: message.message || message.text || 'No message',
+          timestamp: message.timestamp || message.createdAt || new Date(),
+          status: message.status || 'new',
+          read: message.read || false,
+          remark: message.remark || ''
+        })
       })
-    })
-    
-    // Sort by timestamp, newest first
-    data.sort((a, b) => {
-      const timeA = a.timestamp?.toDate ? a.timestamp.toDate() : new Date(a.timestamp || 0)
-      const timeB = b.timestamp?.toDate ? b.timestamp.toDate() : new Date(b.timestamp || 0)
-      return timeB - timeA
-    })
-    
-    
-    if (data && data.length > 0) {
+      
+      // Update all data arrays
       allMessages.value = data
       messages.value = data
-      filteredMessages.value = data
+      
+      // Apply current filters
+      applyCurrentFilters()
       updatePagination()
-    } else {
-      // If no data from Firebase, use fallback data
+      
+      loading.value = false
+      error.value = null
+    }, (err) => {
+      console.error('Error in real-time listener:', err)
+      error.value = err.message || 'Failed to load contact messages'
+      
+      // Use fallback data on error
       messages.value = getFallbackMessages()
       allMessages.value = messages.value
       filteredMessages.value = messages.value
       updatePagination()
-    }
+      loading.value = false
+    })
   } catch (err) {
-    error.value = err.message || 'Failed to load contact messages'
+    console.error('Error setting up real-time listener:', err)
+    error.value = err.message || 'Failed to setup real-time updates'
     
     // Use fallback data on error
     messages.value = getFallbackMessages()
     allMessages.value = messages.value
     filteredMessages.value = messages.value
-    error.value = null // Clear error since we have fallback data
-  } finally {
+    updatePagination()
     loading.value = false
   }
+}
+
+// Apply current filters to the data
+const applyCurrentFilters = () => {
+  let filtered = [...allMessages.value]
+  
+  // Apply search filter
+  if (searchQuery.value.trim()) {
+    const searchTerm = searchQuery.value.toLowerCase()
+    filtered = filtered.filter(message => 
+      message.name?.toLowerCase().includes(searchTerm) ||
+      message.email?.toLowerCase().includes(searchTerm) ||
+      message.phone?.toLowerCase().includes(searchTerm) ||
+      message.clinic?.toLowerCase().includes(searchTerm) ||
+      message.message?.toLowerCase().includes(searchTerm) ||
+      message.subject?.toLowerCase().includes(searchTerm)
+    )
+  }
+  
+  // Apply status filter
+  if (statusFilter.value !== 'all') {
+    filtered = filtered.filter(message => message.status === statusFilter.value)
+  }
+  
+  // Apply clinic filter
+  if (clinicFilter.value !== 'all') {
+    filtered = filtered.filter(message => message.clinic === clinicFilter.value)
+  }
+  
+  filteredMessages.value = filtered
+}
+
+// Legacy loadMessages function for compatibility
+const loadMessages = async () => {
+  setupRealtimeListener()
 }
 
 // Fallback contact messages data
@@ -404,6 +529,8 @@ const getFallbackMessages = () => {
 const totalMessages = computed(() => allMessages.value.length)
 const unreadMessages = computed(() => allMessages.value.filter(msg => !msg.read).length)
 const pendingReplies = computed(() => allMessages.value.filter(msg => msg.status === 'pending' || msg.status === 'new').length)
+const alWaabMessages = computed(() => allMessages.value.filter(msg => msg.clinic === 'Al Waab St').length)
+const ummAlDawnMessages = computed(() => allMessages.value.filter(msg => msg.clinic === 'Umm Al Dawn St').length)
 
 // Pagination functions
 const updatePagination = () => {
@@ -443,28 +570,14 @@ const prevPage = () => {
 
 // Search messages
 const searchMessages = () => {
-  if (!searchQuery.value.trim()) {
-    filteredMessages.value = [...allMessages.value]
-  } else {
-    const searchTerm = searchQuery.value.toLowerCase()
-    filteredMessages.value = allMessages.value.filter(message => 
-      message.name?.toLowerCase().includes(searchTerm) ||
-      message.email?.toLowerCase().includes(searchTerm) ||
-      message.phone?.toLowerCase().includes(searchTerm) ||
-      message.clinic?.toLowerCase().includes(searchTerm) ||
-      message.message?.toLowerCase().includes(searchTerm) ||
-      message.subject?.toLowerCase().includes(searchTerm)
-    )
-  }
-  applyStatusFilter()
+  applyCurrentFilters()
   updatePagination()
 }
 
-// Apply status filter
+// Apply status and clinic filters
 const applyStatusFilter = () => {
   if (statusFilter.value === 'all') {
     // Keep current filtered results
-    return
   } else if (statusFilter.value === 'new') {
     filteredMessages.value = filteredMessages.value.filter(msg => msg.status === 'new')
   } else if (statusFilter.value === 'pending') {
@@ -472,18 +585,19 @@ const applyStatusFilter = () => {
   } else if (statusFilter.value === 'resolved') {
     filteredMessages.value = filteredMessages.value.filter(msg => msg.status === 'resolved')
   }
+  
+  // Apply clinic filter
+  if (clinicFilter.value !== 'all') {
+    filteredMessages.value = filteredMessages.value.filter(msg => msg.clinic === clinicFilter.value)
+  }
+  
   updatePagination()
 }
 
-// Filter messages by status
+// Filter messages by status and clinic
 const filterMessages = () => {
-  if (!searchQuery.value.trim()) {
-    filteredMessages.value = [...allMessages.value]
-  } else {
-    searchMessages()
-    return
-  }
-  applyStatusFilter()
+  applyCurrentFilters()
+  updatePagination()
 }
 
 const formatDate = (dateString) => {
@@ -513,13 +627,36 @@ const formatDate = (dateString) => {
 // Update message status in Firebase
 const updateMessageStatus = async (docId, newStatus) => {
   try {
-    await updateDoc(doc(db, "contactMessages", docId), {
+    const updateData = {
       status: newStatus,
       lastUpdated: new Date()
-    })
+    }
+    
+    // If marking as read, also set the read field
+    if (newStatus === 'read') {
+      updateData.read = true
+    }
+    
+    await updateDoc(doc(db, "contactMessages", docId), updateData)
     showNotification('Status updated successfully!', 'success')
   } catch (error) {
+    console.error('Error updating message status:', error)
     showNotification('Failed to update status. Please try again.', 'error')
+  }
+}
+
+// Mark message as read in Firebase
+const markMessageAsRead = async (docId) => {
+  try {
+    await updateDoc(doc(db, "contactMessages", docId), {
+      read: true,
+      status: 'read',
+      lastUpdated: new Date()
+    })
+    showNotification('Message marked as read!', 'success')
+  } catch (error) {
+    console.error('Error marking message as read:', error)
+    showNotification('Failed to mark as read. Please try again.', 'error')
   }
 }
 
@@ -569,65 +706,102 @@ const replyToMessage = (message) => {
 }
 
 const deleteMessage = async (id) => {
-  if (confirm('Are you sure you want to delete this message?')) {
+  showDeleteModal.value = true
+  messageToDelete.value = { id }
+}
+
+const confirmDeleteMessage = async () => {
+  if (messageToDelete.value) {
     try {
-      if (!id.startsWith('fallback-')) {
+      if (!messageToDelete.value.id.startsWith('fallback-')) {
         // Delete from Firebase
-        await deleteDoc(doc(db, "contactMessages", id))
+        await deleteDoc(doc(db, "contactMessages", messageToDelete.value.id))
         showNotification('Message deleted successfully!', 'success')
       } else {
         // Remove from local array
-        allMessages.value = allMessages.value.filter(msg => msg.id !== id)
+        allMessages.value = allMessages.value.filter(msg => msg.id !== messageToDelete.value.id)
         messages.value = allMessages.value
         filteredMessages.value = allMessages.value
         showNotification('Message deleted successfully!', 'success')
       }
       
-    if (selectedMessage.value && selectedMessage.value.id === id) {
-      selectedMessage.value = null
+      if (selectedMessage.value && selectedMessage.value.id === messageToDelete.value.id) {
+        selectedMessage.value = null
       }
+      
+      closeDeleteModal()
     } catch (error) {
       showNotification('Failed to delete message. Please try again.', 'error')
     }
   }
 }
 
-const markAsRead = (message) => {
-  message.read = true
-  message.status = 'read'
-  // Update in Firebase if not fallback data
-  if (!message.id.startsWith('fallback-')) {
-    updateMessageStatus(message.id, 'read')
+const closeDeleteModal = () => {
+  showDeleteModal.value = false
+  messageToDelete.value = null
+}
+
+const markAsRead = async (message) => {
+  try {
+    // Update in Firebase if not fallback data
+    if (!message.id.startsWith('fallback-')) {
+      await markMessageAsRead(message.id)
+    } else {
+      // Update local state for fallback data
+      message.read = true
+      message.status = 'read'
+      showNotification('Message marked as read!', 'success')
+    }
+  } catch (error) {
+    console.error('Error marking message as read:', error)
+    showNotification('Failed to mark as read. Please try again.', 'error')
   }
 }
 
 const markAllAsRead = async () => {
   try {
-    const promises = allMessages.value
-      .filter(msg => !msg.read && !msg.id.startsWith('fallback-'))
-      .map(msg => updateMessageStatus(msg.id, 'read'))
+    const unreadMessages = allMessages.value.filter(msg => !msg.read && !msg.id.startsWith('fallback-'))
     
-    if (promises.length > 0) {
-      await Promise.all(promises)
+    if (unreadMessages.length === 0) {
+      showNotification('No unread messages to mark!', 'info')
+      return
     }
     
-    // Update local state
+    // Update all unread messages in Firebase
+    const promises = unreadMessages.map(msg => markMessageAsRead(msg.id))
+    await Promise.all(promises)
+    
+    // Update local state for fallback data
     allMessages.value.forEach(message => {
-    message.read = true
-      if (message.status === 'new') {
-      message.status = 'read'
-    }
-  })
+      if (message.id.startsWith('fallback-') && !message.read) {
+        message.read = true
+        if (message.status === 'new') {
+          message.status = 'read'
+        }
+      }
+    })
     
-    showNotification('All messages marked as read!', 'success')
+    showNotification(`All ${unreadMessages.length} messages marked as read!`, 'success')
   } catch (error) {
+    console.error('Error marking all as read:', error)
     showNotification('Failed to mark all as read. Please try again.', 'error')
   }
 }
 
 const refreshMessages = async () => {
-  await loadMessages()
-  showNotification('Messages refreshed!', 'success')
+  try {
+    // Cleanup existing listener
+    if (unsubscribe.value) {
+      unsubscribe.value()
+    }
+    
+    // Setup new listener
+    setupRealtimeListener()
+    showNotification('Messages refreshed!', 'success')
+  } catch (error) {
+    console.error('Error refreshing messages:', error)
+    showNotification('Failed to refresh messages. Please try again.', 'error')
+  }
 }
 
 const closeMessageModal = () => {
@@ -646,9 +820,84 @@ const addRemark = (message) => {
   }
 }
 
+// Export messages to Excel
+const exportToExcel = (clinicFilter = 'all') => {
+  try {
+    let messagesToExport = allMessages.value
+    
+    // Filter by clinic if specified
+    if (clinicFilter !== 'all') {
+      messagesToExport = allMessages.value.filter(msg => msg.clinic === clinicFilter)
+    }
+    
+    if (messagesToExport.length === 0) {
+      showNotification('No data to export', 'error')
+      return
+    }
+    
+    // Format data for Excel
+    const data = messagesToExport.map(message => ({
+      'Name': message.name || 'N/A',
+      'Email': message.email || 'N/A',
+      'Phone': message.phone || 'N/A',
+      'Message': message.message || 'N/A',
+      'Clinic': message.clinic || 'N/A',
+      'Date': message.timestamp ? 
+        (message.timestamp.toDate ? 
+          message.timestamp.toDate().toLocaleString() : 
+          new Date(message.timestamp).toLocaleString()) : 'N/A',
+      'Status': message.status || 'N/A',
+      'Read': message.read ? 'Yes' : 'No',
+      'Remark': message.remark || ''
+    }))
+    
+    // Create worksheet
+    const ws = XLSX.utils.json_to_sheet(data)
+    
+    // Set column widths
+    const colWidths = [
+      {wch: 20}, // Name
+      {wch: 25}, // Email
+      {wch: 15}, // Phone
+      {wch: 40}, // Message
+      {wch: 15}, // Clinic
+      {wch: 20}, // Date
+      {wch: 10}, // Status
+      {wch: 8},  // Read
+      {wch: 20}  // Remark
+    ]
+    ws['!cols'] = colWidths
+    
+    // Create workbook and add worksheet
+    const wb = XLSX.utils.book_new()
+    const sheetName = clinicFilter === 'all' ? 'All Messages' : `${clinicFilter} Messages`
+    XLSX.utils.book_append_sheet(wb, ws, sheetName)
+    
+    // Generate Excel file with current date in filename
+    const date = new Date().toISOString().split('T')[0]
+    const fileName = clinicFilter === 'all' ? 
+      `all_contact_messages_${date}.xlsx` : 
+      `${clinicFilter.toLowerCase().replace(/\s+/g, '_')}_messages_${date}.xlsx`
+    
+    XLSX.writeFile(wb, fileName)
+    showNotification(`Exported ${messagesToExport.length} messages successfully!`, 'success')
+  } catch (error) {
+    console.error('Error exporting to Excel:', error)
+    showNotification('Failed to export data. Please try again.', 'error')
+  }
+}
+
 // Load messages on component mount
 onMounted(() => {
-  loadMessages()
+  setupRealtimeListener()
+})
+
+// Cleanup real-time listener on component unmount
+onUnmounted(() => {
+  if (unsubscribe.value) {
+    unsubscribe.value()
+    unsubscribe.value = null
+  }
 })
 </script>
 
@@ -674,9 +923,48 @@ onMounted(() => {
   color: #1f2937;
 }
 
+.header-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: pulse 2s infinite;
+}
+
+.connection-status.connected .status-dot {
+  background: #10b981;
+  animation: pulse 2s infinite;
+}
+
+.connection-status.disconnected .status-dot {
+  background: #ef4444;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
 .header-actions {
   display: flex;
-  gap: 1rem;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .btn-primary, .btn-secondary {
@@ -1382,6 +1670,12 @@ onMounted(() => {
   .header-actions {
     flex-direction: column;
     gap: 0.5rem;
+    align-items: stretch;
+  }
+  
+  .header-actions button {
+    width: 100%;
+    justify-content: center;
   }
   
   .filter-options {
@@ -1476,5 +1770,58 @@ onMounted(() => {
     height: 20px;
     padding: 0.125rem;
   }
+}
+
+/* Delete Modal Styles */
+.delete-modal {
+  max-width: 400px;
+}
+
+.delete-content {
+  padding: 2rem;
+  text-align: center;
+}
+
+.delete-icon {
+  color: #ef4444;
+  margin-bottom: 1rem;
+}
+
+.delete-content h3 {
+  margin: 0 0 1rem 0;
+  color: #1f2937;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.delete-content p {
+  margin: 0;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.btn-delete {
+  background: #ef4444;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: #dc2626;
+  transform: translateY(-1px);
+}
+
+.btn-delete:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  transform: none;
 }
 </style>
